@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My ABC &amp; 123</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: linear-gradient(180deg, #8fd3ff 0%, #d8f3ff 55%, #fff3c9 100%);
+    font-family: 'Fredoka', 'Comic Sans MS', sans-serif;
+  }
+  #scene { position: fixed; inset: 0; display: block; touch-action: none; }
+
+  header {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 2;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 18px; pointer-events: none;
+  }
+  header h1 {
+    font-size: 1.6rem; color: #2b6ea8;
+    text-shadow: 0 2px 0 rgba(255, 255, 255, 0.6);
+  }
+  .tools { display: flex; gap: 10px; pointer-events: auto; }
+
+  button {
+    font-family: inherit; border: none; cursor: pointer; user-select: none;
+    transition: transform 0.15s;
+  }
+  .pill {
+    font-size: 1.1rem; font-weight: 600; padding: 10px 22px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.9); color: #2b6ea8;
+    box-shadow: 0 4px 0 rgba(43, 110, 168, 0.25);
+  }
+  .pill:hover { transform: scale(1.07); }
+  .pill:active { transform: scale(0.95); }
+  .pill.active { background: #ff924c; color: #fff; box-shadow: 0 4px 0 rgba(180, 80, 20, 0.35); }
+  .pill.off { opacity: 0.55; }
+
+  #card {
+    position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 2;
+    background: rgba(255, 255, 255, 0.92); padding: 12px 36px; border-radius: 999px;
+    font-size: 2.1rem; font-weight: 600; color: #e2523f;
+    box-shadow: 0 6px 18px rgba(43, 110, 168, 0.18);
+    white-space: nowrap;
+  }
+  #card.pop { animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  @keyframes pop {
+    from { transform: translateX(-50%) scale(0.5); opacity: 0; }
+    to   { transform: translateX(-50%) scale(1);   opacity: 1; }
+  }
+
+  nav {
+    position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); z-index: 2;
+    display: flex; gap: 24px;
+  }
+  nav .big {
+    width: 78px; height: 78px; border-radius: 50%;
+    font-size: 2.2rem; font-weight: 700;
+    background: rgba(255, 255, 255, 0.95); color: #2b6ea8;
+    box-shadow: 0 6px 0 rgba(43, 110, 168, 0.3);
+  }
+  nav .big:hover { transform: scale(1.1); }
+  nav .big:active { transform: scale(0.94); }
+  nav .big.dice { background: #ffd24c; box-shadow: 0 6px 0 rgba(190, 140, 0, 0.4); }
+
+  .hint {
+    position: fixed; bottom: 12px; right: 16px; z-index: 2;
+    font-size: 0.85rem; color: rgba(43, 110, 168, 0.75);
+  }
+
+  #loading {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(180deg, #8fd3ff 0%, #d8f3ff 55%, #fff3c9 100%);
+    font-size: 1.5rem; font-weight: 600; color: #2b6ea8;
+    transition: opacity 0.5s;
+  }
+  #loading.done { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<header>
+  <h1>My ABC &amp; 123</h1>
+  <div class="tools">
+    <button id="btnLetters" class="pill active">ABC</button>
+    <button id="btnNumbers" class="pill">123</button>
+    <button id="btnSound" class="pill">Sound: On</button>
+  </div>
+</header>
+
+<div id="card">A for Apple</div>
+
+<nav>
+  <button id="btnPrev" class="big">&lt;</button>
+  <button id="btnRandom" class="big dice">?</button>
+  <button id="btnNext" class="big">&gt;</button>
+</nav>
+
+<div class="hint">Drag to spin &middot; click the screen or press &rarr; for the next one</div>
+<div id="loading">Loading the 3D fun...</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+
+const FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_regular.typeface.json';
+const WORDS = { A:'Apple', B:'Ball', C:'Cat', D:'Dog', E:'Elephant', F:'Fish', G:'Goat', H:'Hat', I:'Ice cream', J:'Juice', K:'Kite', L:'Lion', M:'Moon', N:'Nest', O:'Orange', P:'Penguin', Q:'Queen', R:'Rabbit', S:'Sun', T:'Turtle', U:'Umbrella', V:'Violin', W:'Whale', X:'Xylophone', Y:'Yo-yo', Z:'Zebra' };
+const NUM_NAMES = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+const SETS = { letters: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), numbers: '0123456789'.split('') };
+const PALETTE = [0xff595e, 0xffca3a, 0x8ac926, 0x1982c4, 0x6a4c93, 0xff924c, 0xf15bb5, 0x2ec4b6];
+
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 1.4, 8.5);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+keyLight.position.set(4, 6, 6);
+scene.add(keyLight);
+const fillLight = new THREE.DirectionalLight(0xbfe3ff, 0.6);
+fillLight.position.set(-5, 3, -4);
+scene.add(fillLight);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.enablePan = false;
+controls.minDistance = 4;
+controls.maxDistance = 16;
+controls.maxPolarAngle = Math.PI * 0.88;
+controls.target.set(0, 0.3, 0);
+
+const balls = new THREE.Group();
+const BALL_COUNT = 44;
+const ballsMesh = new THREE.InstancedMesh(
+  new THREE.SphereGeometry(0.16, 14, 14),
+  new THREE.MeshBasicMaterial(),
+  BALL_COUNT
+);
+{
+  const m4 = new THREE.Matrix4();
+  const col = new THREE.Color();
+  for (let i = 0; i < BALL_COUNT; i++) {
+    const r = 6 + Math.random() * 8;
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    m4.setPosition(
+      r * Math.sin(phi) * Math.cos(theta),
+      r * Math.cos(phi) * 0.6,
+      r * Math.sin(phi) * Math.sin(theta)
+    );
+    ballsMesh.setMatrixAt(i, m4);
+    col.setHSL(Math.random(), 0.85, 0.62);
+    ballsMesh.setColorAt(i, col);
+  }
+}
+balls.add(ballsMesh);
+scene.add(balls);
+
+const textGroup = new THREE.Group();
+scene.add(textGroup);
+
+let mesh = null;
+let font = null;
+let mode = 'letters';
+let index = 0;
+let soundOn = true;
+let spinFrom = 0, spinTo = 0, spinT = 1, spinValue = 0;
+let scaleT = 1;
+
+const easeOutCubic = x => 1 - Math.pow(1 - x, 3);
+const easeOutBack = x => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const randColor = () => PALETTE[Math.floor(Math.random() * PALETTE.length)];
+
+function buildText(ch) {
+  if (mesh) {
+    textGroup.remove(mesh);
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  }
+  const geo = new TextGeometry(ch, {
+    font, size: 2.6, height: 0.55, curveSegments: 12,
+    bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 4
+  });
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  geo.translate(
+    -(bb.min.x + bb.max.x) / 2,
+    -(bb.min.y + bb.max.y) / 2,
+    -(bb.min.z + bb.max.z) / 2
+  );
+  mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: randColor(), roughness: 0.25, metalness: 0.15 }));
+  mesh.scale.setScalar(0.001);
+  textGroup.add(mesh);
+  spinFrom = spinValue;
+  spinTo = spinValue + Math.PI * 2;
+  spinT = 0;
+  scaleT = 0;
+}
+
+let audioCtx = null;
+function ding() {
+  if (!soundOn) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(523.25, now);
+    o.frequency.setValueAtTime(783.99, now + 0.12);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.18, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(now);
+    o.stop(now + 0.45);
+  } catch (e) { /* audio unavailable */ }
+}
+
+function speakFor(ch) {
+  if (!soundOn || !('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(mode === 'letters' ? `${ch}! ${ch} for ${WORDS[ch]}!` : NUM_NAMES[Number(ch)]);
+  u.rate = 0.8;
+  u.pitch = 1.15;
+  window.speechSynthesis.speak(u);
+}
+
+const card = document.getElementById('card');
+function updateCard(ch) {
+  card.textContent = mode === 'letters' ? `${ch} for ${WORDS[ch]}` : `Number ${ch}`;
+  card.classList.remove('pop');
+  void card.offsetWidth;
+  card.classList.add('pop');
+}
+
+function show(i, { voice = true } = {}) {
+  if (!font) return;
+  const len = SETS[mode].length;
+  index = ((i % len) + len) % len;
+  const ch = SETS[mode][index];
+  buildText(ch);
+  updateCard(ch);
+  ding();
+  if (voice) speakFor(ch);
+}
+
+const next = () => show(index + 1);
+const prev = () => show(index - 1);
+function random() {
+  if (SETS[mode].length < 2) return;
+  let r;
+  do { r = Math.floor(Math.random() * SETS[mode].length); } while (r === index);
+  show(r);
+}
+
+const btnLetters = document.getElementById('btnLetters');
+const btnNumbers = document.getElementById('btnNumbers');
+btnLetters.addEventListener('click', () => {
+  mode = 'letters';
+  btnLetters.classList.add('active');
+  btnNumbers.classList.remove('active');
+  show(0);
+});
+btnNumbers.addEventListener('click', () => {
+  mode = 'numbers';
+  btnNumbers.classList.add('active');
+  btnLetters.classList.remove('active');
+  show(0);
+});
+document.getElementById('btnPrev').addEventListener('click', prev);
+document.getElementById('btnNext').addEventListener('click', next);
+document.getElementById('btnRandom').addEventListener('click', random);
+
+const btnSound = document.getElementById('btnSound');
+btnSound.addEventListener('click', () => {
+  soundOn = !soundOn;
+  btnSound.textContent = `Sound: ${soundOn ? 'On' : 'Off'}`;
+  btnSound.classList.toggle('off', !soundOn);
+  if (!soundOn && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+});
+
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') next();
+  else if (e.key === 'ArrowLeft') prev();
+  else if (e.key === ' ') { e.preventDefault(); random(); }
+});
+
+let downPos = null;
+canvas.addEventListener('pointerdown', e => { downPos = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', e => {
+  if (!downPos) return;
+  const dx = e.clientX - downPos[0];
+  const dy = e.clientY - downPos[1];
+  if (dx * dx + dy * dy < 36) next();
+  downPos = null;
+});
+
+addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+  if (spinT < 1) {
+    spinT = Math.min(1, spinT + dt / 0.9);
+    spinValue = spinFrom + (spinTo - spinFrom) * easeOutCubic(spinT);
+  }
+  if (scaleT < 1 && mesh) {
+    scaleT = Math.min(1, scaleT + dt / 0.7);
+    mesh.scale.setScalar(Math.max(0.001, easeOutBack(scaleT)));
+  }
+  textGroup.rotation.y = spinValue + Math.sin(t * 0.7) * 0.35;
+  textGroup.position.y = 0.3 + Math.sin(t * 1.6) * 0.12;
+  balls.rotation.y = t * 0.05;
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+new FontLoader().load(FONT_URL, f => {
+  font = f;
+  show(0, { voice: false });
+  document.getElementById('loading').classList.add('done');
+});
+</script>
+</body>
+</html>
